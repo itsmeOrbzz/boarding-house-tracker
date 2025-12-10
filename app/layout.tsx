@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Boarding House Tracker",
+  title: "BHouse Bills Tracker",
   description: "Manage bills easily",
 };
 

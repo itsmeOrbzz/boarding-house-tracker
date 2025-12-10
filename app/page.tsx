@@ -360,7 +360,6 @@ export default async function Dashboard() {
   );
 }
 
-// --- SUB-COMPONENT FOR CLEAN LOGIC ---
 function ApprovalItem({ label, amount, status, type, billId, proofUrl }: any) {
   if (status !== "PENDING") return null;
 
@@ -398,7 +397,8 @@ function ApprovalItem({ label, amount, status, type, billId, proofUrl }: any) {
           <input type="hidden" name="decision" value="APPROVE" />
           <button
             type="submit"
-            className="p-2 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded hover:bg-green-200 dark:hover:bg-green-800"
+            // --- VISUAL FEEDBACK ADDED HERE ---
+            className="p-2 bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 rounded hover:bg-green-200 dark:hover:bg-green-800 transition duration-150 active:scale-95 active:opacity-75"
             title="Approve"
           >
             <CheckCircle size={18} />
@@ -411,7 +411,8 @@ function ApprovalItem({ label, amount, status, type, billId, proofUrl }: any) {
           <input type="hidden" name="decision" value="REJECT" />
           <button
             type="submit"
-            className="p-2 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800"
+            // --- VISUAL FEEDBACK ADDED HERE ---
+            className="p-2 bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 rounded hover:bg-red-200 dark:hover:bg-red-800 transition duration-150 active:scale-95 active:opacity-75"
             title="Reject"
           >
             <XCircle size={18} />

@@ -2,6 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 
 // HELPER: Converts empty strings "" to null so Database doesn't crash
 function toNullable(value: string) {
@@ -268,60 +269,104 @@ export async function verifyPayment(formData: FormData) {
 }
 
 export async function submitBulkPayment(formData: FormData) {
+  console.log("🚀 START: submitBulkPayment triggered"); // Debug Log 1
+
   const supabase = await createClient();
 
+  // 1. Auth Check
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    console.error("❌ ERROR: User not logged in");
+    return redirect("/my-bill?status=error&message=NotAuthenticated");
+  }
+
+  // 2. Extract Data
   const itemsJson = formData.get("items") as string;
   const method = formData.get("method") as string;
-  const file = formData.get("proof") as File | null;
+  const proofFile = formData.get("proof") as File | null;
 
-  // (Removed refNo retrieval here)
-
-  if (!itemsJson) return;
+  if (!itemsJson) {
+    console.error("❌ ERROR: No items selected");
+    return;
+  }
 
   const items = JSON.parse(itemsJson);
-  let proofUrl = null;
+  console.log("📦 Items to pay:", items); // Debug Log 2
+  console.log("💳 Method:", method);
 
-  // 1. Handle File Upload
-  if (method === "GCASH" && file && file.size > 0) {
-    const { data: userData } = await supabase.auth.getUser();
-    const filename = `${userData.user?.id}-${Date.now()}`;
+  // 3. Process File Upload
+  let proofUrl: string | null = null;
 
+  if (method === "GCASH") {
+    if (!proofFile || proofFile.size === 0) {
+      console.error("❌ ERROR: GCash selected but no file found");
+      return redirect("/my-bill?status=error&message=NoFile");
+    }
+
+    console.log("📤 Uploading file:", proofFile.name); // Debug Log 3
+    const fileExt = proofFile.name.split(".").pop();
+    const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+
+    // UPLOAD
     const { error: uploadError } = await supabase.storage
       .from("receipts")
-      .upload(filename, file);
+      .upload(fileName, proofFile);
 
-    if (!uploadError) {
-      const { data } = supabase.storage.from("receipts").getPublicUrl(filename);
-      proofUrl = data.publicUrl;
+    if (uploadError) {
+      console.error("❌ Upload Failed:", uploadError);
+      return redirect("/my-bill?status=error&message=UploadFailed");
     }
+
+    // GET URL
+    const { data: publicUrl } = supabase.storage
+      .from("receipts")
+      .getPublicUrl(fileName);
+
+    proofUrl = publicUrl.publicUrl;
+    console.log("✅ File uploaded, URL:", proofUrl); // Debug Log 4
   }
 
-  // 2. Loop through every selected item and update it
-  for (const item of items) {
-    const statusCol = `status_${item.type}`;
+  // 4. Update Database
+  console.log("🔄 Updating Database Rows..."); // Debug Log 5
 
-    // Prepare updates
-    const updates: any = {
-      [statusCol]: "PENDING",
-    };
-
-    // Only save proof if it's GCash
-    // (Removed payment_ref_no update here)
-    if (method === "GCASH" && proofUrl) {
-      // We dynamically find the correct column based on item type
-      // e.g., if item.type is 'rent', this becomes updates.proof_rent = url
+  try {
+    // We use a simpler loop to avoid Promise.all complexity for debugging
+    for (const item of items) {
+      const statusCol = `status_${item.type}`;
       const proofCol = `proof_${item.type}`;
-      updates[proofCol] = proofUrl;
+
+      const updates: any = {
+        [statusCol]: "PENDING",
+        updated_at: new Date().toISOString(),
+      };
+
+      // Only add proof if it exists
+      if (proofUrl) {
+        updates[proofCol] = proofUrl;
+      }
+
+      const { error: dbError } = await supabase
+        .from("individual_bills")
+        .update(updates)
+        .eq("id", item.billId);
+
+      if (dbError) {
+        console.error(`❌ DB Error for item ${item.type}:`, dbError);
+        throw dbError; // Stop the loop
+      }
     }
 
-    await supabase
-      .from("individual_bills")
-      .update(updates)
-      .eq("id", item.billId);
+    console.log("✅ All updates successful"); // Debug Log 6
+  } catch (error) {
+    console.error("❌ CRITICAL DATABASE ERROR:", error);
+    return redirect("/my-bill?status=error&message=DatabaseError");
   }
 
-  revalidatePath("/my-bill");
-  revalidatePath("/");
+  // 5. Success Redirect
+  console.log("🎉 Redirecting to Success...");
+  redirect("/my-bill?status=success");
 }
 
 export async function updateBillStatus(formData: FormData) {
